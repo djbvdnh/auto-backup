@@ -28,6 +28,8 @@ public class BackupConfig {
 	public boolean announce = true;
 	// 是否开启定时自动备份，/backup on 和 /backup off 会修改它
 	public boolean enabled = true;
+	// 判断是否需要定时备份时，是否忽略 Carpet 假人和 shadow 替身
+	public boolean ignoreCarpetFakePlayers = true;
 
 	// 配置文件写错时为 true：这时不能写回，否则玩家的原文件会被默认值覆盖。
 	// transient 表示 Gson 不把它写进 JSON
@@ -67,16 +69,18 @@ public class BackupConfig {
 		return config;
 	}
 
-	public void save() {
+	public boolean save() {
 		if (readFailed) {
-			return;
+			return false;
 		}
 		Path file = configFile();
 		try {
 			Files.createDirectories(file.getParent());
 			Files.writeString(file, GSON.toJson(this));
+			return true;
 		} catch (IOException e) {
 			AutoBackup.LOGGER.error("保存配置文件失败：{}", file, e);
+			return false;
 		}
 	}
 }

@@ -21,6 +21,7 @@ import java.util.List;
  * /backup reload  重新读取配置文件
  * /backup on      开启自动备份
  * /backup off     停止自动备份
+ * /backup carpet on|off  开启或关闭 Carpet 假人过滤
  * /backup list    列出所有备份
  * /backup restore <备份名>  选择要回档的备份
  * /backup confirm 确认回档
@@ -57,6 +58,7 @@ public final class BackupCommand {
 							? "自动备份已停止"
 							: "下次自动备份：" + formatDuration(manager.millisUntilNext()) + "后";
 					Component message = Component.literal(state).withStyle(ChatFormatting.AQUA)
+							.append(Component.literal("\n" + carpetFilterStatus(manager)).withStyle(ChatFormatting.GRAY))
 							.append(Component.literal("\n上次结果：" + manager.getLastResult()).withStyle(ChatFormatting.GRAY));
 					context.getSource().sendSuccess(() -> message, false);
 					return 1;
@@ -70,6 +72,9 @@ public final class BackupCommand {
 				}))
 				.then(Commands.literal("on").executes(context -> setEnabled(context.getSource(), manager, true)))
 				.then(Commands.literal("off").executes(context -> setEnabled(context.getSource(), manager, false)))
+				.then(Commands.literal("carpet")
+						.then(Commands.literal("on").executes(context -> setCarpetFilter(context.getSource(), manager, true)))
+						.then(Commands.literal("off").executes(context -> setCarpetFilter(context.getSource(), manager, false))))
 				.then(Commands.literal("list").executes(context -> {
 					List<Path> list = restore.listBackups(context.getSource().getServer());
 					if (list.isEmpty()) {
@@ -106,6 +111,22 @@ public final class BackupCommand {
 				? "自动备份已开启，下次备份在 " + formatDuration(manager.millisUntilNext()) + "后"
 				: "自动备份已停止，/backup now 仍然可以手动备份";
 		source.sendSuccess(() -> Component.literal(message)
+				.withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.YELLOW), true);
+		return 1;
+	}
+
+	private static String carpetFilterStatus(BackupManager manager) {
+		return manager.isCarpetFilterEnabled()
+				? "Carpet 假人过滤：已开启（只统计真人）"
+				: "Carpet 假人过滤：已关闭（假人也计入在线人数）";
+	}
+
+	private static int setCarpetFilter(CommandSourceStack source, BackupManager manager, boolean enabled) {
+		if (!manager.setCarpetFilterEnabled(enabled)) {
+			source.sendFailure(Component.literal("配置保存失败，Carpet 假人过滤设置未更改，请检查配置文件和服务器日志"));
+			return 0;
+		}
+		source.sendSuccess(() -> Component.literal(carpetFilterStatus(manager))
 				.withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.YELLOW), true);
 		return 1;
 	}

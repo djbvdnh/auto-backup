@@ -27,6 +27,8 @@ import java.util.concurrent.TimeUnit;
 public class BackupManager {
 	private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 	private static final DateTimeFormatter CHAT_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
+	// Carpet 的 spawn 假人和 shadow 替身都用这个类。按完整类名判断，未安装 Carpet 也能运行。
+	private static final String CARPET_FAKE_PLAYER = "carpet.patches.EntityPlayerMPFake";
 
 	// 只有一个线程的线程池：同一时间最多只做一次备份
 	private final ExecutorService executor = Executors.newSingleThreadExecutor(daemonThread("AutoBackup"));
@@ -44,8 +46,6 @@ public class BackupManager {
 	private long nextBackupAt;
 	private Future<?> currentBackup;
 	private String lastResult = "本次启动后还没有备份过";
-	// 上次备份之后有没有玩家在线过；没人玩过存档就不会变，不需要再备份
-	private boolean playersOnlineSinceLastBackup;
 
 	public BackupManager(BackupConfig config) {
 		this.config = config;
@@ -73,6 +73,24 @@ public class BackupManager {
 		}
 	}
 
+	public boolean isCarpetFilterEnabled() {
+		return config.ignoreCarpetFakePlayers;
+	}
+
+	// 只改变下次检查玩家的方式，不重置定时器，也不改变自动备份总开关。
+	public boolean setCarpetFilterEnabled(boolean enabled) {
+		boolean previous = config.ignoreCarpetFakePlayers;
+		if (previous == enabled) {
+			return true;
+		}
+		config.ignoreCarpetFakePlayers = enabled;
+		if (!config.save()) {
+			config.ignoreCarpetFakePlayers = previous;
+			return false;
+		}
+		return true;
+	}
+
 	public boolean isRunning() {
 		return currentBackup != null;
 	}
@@ -98,20 +116,26 @@ public class BackupManager {
 		timerTask = timer.scheduleAtFixedRate(() -> server.execute(() -> tick(server)), 1, 1, TimeUnit.SECONDS);
 	}
 
-	// 每秒在主线程里调用一次，只做几次简单判断，开销很小
+	// 每秒在主线程里调用一次，只有到达备份时间才检查当前在线的玩家。
 	private void tick(MinecraftServer server) {
-		if (server.getPlayerList().getPlayerCount() > 0) {
-			playersOnlineSinceLastBackup = true;
-		}
 		if (!config.enabled || isRunning() || System.currentTimeMillis() < nextBackupAt) {
 			return;
 		}
-		if (!playersOnlineSinceLastBackup) {
+		if (!hasPlayerForBackup(server.getPlayerList().getPlayers())) {
 			scheduleNext();
-			AutoBackup.LOGGER.info("上次备份后没有玩家在线，存档没有变化，跳过本次自动备份");
+			AutoBackup.LOGGER.info(isCarpetFilterEnabled()
+					? "当前没有真人玩家在线，跳过本次自动备份"
+					: "当前没有玩家在线，跳过本次自动备份");
 			return;
 		}
 		start(server);
+	}
+
+	boolean hasPlayerForBackup(List<?> players) {
+		if (!isCarpetFilterEnabled()) {
+			return !players.isEmpty();
+		}
+		return players.stream().anyMatch(player -> !CARPET_FAKE_PLAYER.equals(player.getClass().getName()));
 	}
 
 	/**
@@ -132,8 +156,6 @@ public class BackupManager {
 		}
 		String worldName = worldDir.getFileName().toString();
 		Path target = backupRoot.resolve(worldName + "_" + LocalDateTime.now().format(FILE_TIME) + ".zip");
-		// 重新开始记录；之后只要有玩家在线，tick() 会再把它设回 true
-		playersOnlineSinceLastBackup = false;
 
 		announce(server, "开始备份存档……", ChatFormatting.YELLOW);
 

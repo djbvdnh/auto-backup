@@ -8,7 +8,7 @@
 - 备份前自动保存世界，备份期间暂停自动保存，保证备份完整
 - 在后台线程压缩，不卡服务器
 - 自动删除最旧的备份，只保留最近 N 个（默认 10 个）
-- 上次备份后没有玩家在线时跳过备份，避免空服产生大量重复备份
+- 定时备份到点时检查在线玩家。默认忽略 Carpet 假人（包括 `shadow` 替身），可用命令关闭过滤
 - 关服时如果正在备份，会等备份完成再关闭
 - 游戏内一条命令回档，回档前自动备份当前世界，可以随时撤销
 - 可以用命令随时开启或停止自动备份，重启服务器后仍然保持
@@ -21,6 +21,8 @@
 
 纯服务端 mod，玩家客户端不需要安装。
 
+Carpet 是可选模组，无需额外配置。
+
 ## 命令
 
 需要 OP 4 级权限或在控制台执行。
@@ -28,13 +30,17 @@
 | 命令 | 说明 |
 |---|---|
 | `/backup now` | 立即备份 |
-| `/backup status` | 查看下次备份时间和上次备份结果 |
+| `/backup status` | 查看下次备份时间、Carpet 假人过滤状态和上次备份结果 |
 | `/backup reload` | 重新读取配置文件 |
 | `/backup on` | 开启自动备份，从现在起重新计时 |
 | `/backup off` | 停止自动备份，`/backup now` 和回档不受影响 |
+| `/backup carpet on` | 开启假人过滤（默认），到点时至少有一名真人在线才会自动备份 |
+| `/backup carpet off` | 关闭假人过滤，只有 Carpet 假人在线时也会自动备份 |
 | `/backup list` | 列出所有备份（从新到旧）和大小 |
 | `/backup restore <备份名>` | 选择要回档的备份，支持 Tab 补全 |
 | `/backup confirm` | 30 秒内确认回档，只有发起者能确认 |
+
+假人过滤开关会保存到配置文件，重启后仍然有效。用命令切换时，自动备份的开关状态和倒计时保持不变。两种模式下，空服都会跳过本次定时备份，等下个周期再检查。手动备份和回档前的保护性备份不受影响。
 
 ## 回档
 
@@ -167,7 +173,8 @@ pause
   "maxBackups": 10,
   "backupDir": "backups",
   "announce": true,
-  "enabled": true
+  "enabled": true,
+  "ignoreCarpetFakePlayers": true
 }
 ```
 
@@ -178,6 +185,7 @@ pause
 | `backupDir` | 备份存放目录，相对于服务器根目录 |
 | `announce` | 是否在聊天栏通知在线玩家 |
 | `enabled` | 是否开启自动备份，`/backup on` 和 `/backup off` 会修改它 |
+| `ignoreCarpetFakePlayers` | 定时备份检查在线人数时，`true` 忽略 Carpet 假人，`false` 计入假人 |
 
 修改后执行 `/backup reload` 即可生效。
 
